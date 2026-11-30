@@ -1,0 +1,17 @@
+# Vivado installers, temporary build artifacts, and vendor reference archives
+FPGAs_AdaptiveSoCs_Unified_2024.2_1113_1001/
+.Xil/
+*.jou
+*.log
+*.str
+数字系统综合设计/
+
+# Downloaded external datasets, repos, and HuggingFace model caches
+bench/models/
+bench/video-agent-lab-*/
+
+# Python caches
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/

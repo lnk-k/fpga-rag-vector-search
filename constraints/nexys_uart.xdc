@@ -1,0 +1,8 @@
+set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports clk100]
+set_property -dict {PACKAGE_PIN C12 IOSTANDARD LVCMOS33} [get_ports reset_n]
+set_property -dict {PACKAGE_PIN C4 IOSTANDARD LVCMOS33} [get_ports uart_rx]
+set_property -dict {PACKAGE_PIN D4 IOSTANDARD LVCMOS33} [get_ports uart_tx]
+create_clock -name sysclk -period 10 [get_ports clk100]
+create_generated_clock -name scan_clk -source [get_ports clk100] -divide_by 4 [get_pins scan_clock/O]
+set_false_path -from [get_ports uart_rx] -to [get_cells -hier -filter {NAME =~ *sync_rx_reg[0]}]
+set_false_path -from [get_ports reset_n]
