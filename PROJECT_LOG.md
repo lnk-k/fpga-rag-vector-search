@@ -171,3 +171,24 @@ PLAN.md 增加双人分工建议，维持第 10 天万条原型、第 15 天完�
 
 
 
+## 2026-12-01 · 交付进度核对
+
+对照 PLAN.md、板测日志和 build 中的实现报告，已确认万条及十万条 LUT 版实板验收、StoryCut 精度评测和 DSP 交付版时序收敛。DSP 版已记录 32 行板测和真实问答演示，十万条压测记录对应 16 路 LUT 版。本次未重跑仿真或上板。D15 独立目录重建、重新装库并复跑演示尚未找到完整验收记录。远端 main 当前为 1a63fce，本地 main 多出入门与答辩指南提交 4266db8。
+
+
+## 2026-12-01 · D15 独立目录全流程复现与 DSP48E1 版 10 万条实板验收通过
+
+为完成 `PLAN.md` D15 验收并补齐 DSP48E1 交付版的 10 万条实板压测记录，从本地 `HEAD`（`4266db8`）通过 `git archive` 导出干净副本至独立临时目录 `C:\Users\22916\AppData\Local\Temp\fpga_d15_repro`，删除其中预构建的 `build/` 后按 `README.md` 流程完整复跑：
+
+- **独立目录 RTL 仿真（Vivado 2024.2 XSim）**：依次运行 `sim/run_dot_product.py` 全部 5 项测试（`--wide --lanes 4`、`--wide --lanes 8`、`--wide --lanes 16`、`--ddr2 --lanes 16`、`--ddr2-proto`），全部 `PASS`（协议仿真 `cyc=1616, wait=587, bursts=1024`）。
+- **独立目录比特流重建（`LANES=16, USE_DSP=1`）**：运行 `vivado.bat -mode batch -nojournal -nolog -source scripts/build_ddr2_test.tcl -tclargs search 16 1`，从零生成 MIG IP、综合、布局布线并产出 `ddr2_search_L16_DSP.bit`（3,825,896 B）。实现报告与主仓库完全一致：WNS **`+1.460 ns`**、WHS **`+0.027 ns`**（0 违例），Slice LUTs **5,245（8.27%）**、FF **4,331（3.42%）**、BRAM **2.5（1.85%）**、DSP48E1 **16（6.67%）**，无激励估算整片功耗 **1.117 W**（动态 1.009 W，静态 0.108 W）。
+- **独立目录 JTAG 烧录与 32×512 校验**：运行 `scripts/program_uart.tcl -tclargs ddr2_search_L16_DSP.bit` 烧录新生成的比特流至 Nexys A7-100T（`End of startup status: HIGH`）；在 `COM7 @ 1.5 Mbps` 上运行 `host/ddr2_search.py --port COM7`，装库 0.121 s，`PASS: board Top-10 (StoryCut 32x512)`（`scan=1117 cyc / 0.015 ms`，`wait=88 / 7.9%`，`eff_bw=1100.1 MB/s`，`host_rtt=32.03 ms`）。
+- **独立目录 StoryCut 真实语料评测与问答复跑**：将 `.gitignore` 排除的 `bench/models` 与 `evals/multisource_v1` 复制至独立目录后，运行 `host/storycut_rag.py --port COM7 --faiss-bench 0 --query "中国空间站有什么后发优势？"` 及 `--reuse --ask "陈佩斯对喜剧艺术有什么看法？"`（离线缓存模式 `HF_HUB_OFFLINE=1`）：
+  - 34 条中文查询在 DSP48E1 实板与软件 INT8 参考之间 **34/34 逐项完全一致**，相对 FP32 的量化 Recall@10 为 **`0.9794`**，28 条标注查询 `R@1/R@5/R@10/MRR@10 = 0.5357 / 0.9286 / 0.9643 / 0.7051`。
+  - 端到端带引用中文问答总耗时 **45.69 ms**（编码 10.88 ms + FPGA 扫描 0.019 ms / `1099.4 MB/s` / RTT 34.76 ms + 离线抽取生成 0.04 ms），Top-3 全部命中 `chen-peisi-commons.webm` 并输出时间戳与 `preview_url`。
+- **DSP48E1 交付版 100,000 × 512 实板验收**：在独立目录运行 `host/ddr2_search.py --port COM7 --rows 100000 --queries 100`（合成 INT8 库 `seed=2026`，51.20 MB）：
+  - 冷启动装库：**350.03 s（142.8 KB/s）**。
+  - 正确性：**100/100** 次查询的 Top-10 行号、顺序和 INT32 分数与主机软件参考零差异（累计读取 5.12 GB 零错误）。
+  - 性能：板内扫描中位数 **45.989 ms**（`~3,449,159 cyc`），平均等待占比 **7.2%**，平均有效检索带宽 **1113.3 MB/s**；Host RTT p50 **61.38 ms**、p95 **67.61 ms**、稳态 **16.3 QPS**。
+
+至此，`PLAN.md` 中 D1–D15 全部开发与验收项均已实板闭环。
